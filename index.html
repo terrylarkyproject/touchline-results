@@ -760,7 +760,7 @@ async function buildPack(){
 async function buildShortPack(k){
   const res=S.result, sh=res&&res.shorts[k], r=sh&&sh.match?byId(sh.match):curResult();
   if(!sh) throw new Error("Write the script first."); if(!r) throw new Error(isRU()?"This Short's match isn't in the results list any more.":"Pick a match and write the script first.");
-  const parts=[["Hook",sh.hook,sh.hook.split(/\s+/).slice(0,10).join(" ")],["Main point",sh.body,(sh.body.split(/(?<=[.!?])\s+/)[0]||"").slice(0,70)],["Close",sh.close,"Full breakdown on the channel"]].filter(x=>x[1].trim());
+  const parts=[["Hook",sh.hook,sh.hook.split(/\s+/).slice(0,10).join(" ")],["Main point",sh.body,(sh.body.split(/(?<=[.!?])\s+/)[0]||"").slice(0,70)],["Close",sh.close,(sh.close.split(/(?<=[.!?])\s+/)[0]||"").slice(0,70)]].filter(x=>x[1].trim());
   const segs=[];
   for(let i=0;i<parts.length;i++){ const [label,vo,top]=parts[i];
     segs.push({label,voiceover:vo,layout:"vertical",take:`${String(i+1).padStart(2,"0")}-${label.toLowerCase().replace(/[^a-z0-9]+/g,"-")}`,
