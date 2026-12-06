@@ -218,6 +218,7 @@ input[type=search],input[type=password],input[type=date]{font:inherit;color:var(
         <div class="actions" style="align-items:center"><span class="hint" id="ruCount" style="margin:0;flex:1"></span><button class="btn sm" type="button" id="ruAll">Tick all</button><button class="btn sm" type="button" id="ruNone">Untick all</button></div>
         <div class="ru-list" id="ruList"></div>
         <label class="chk" style="padding:0"><input type="checkbox" id="ruOnly"> Shorts only: skip the long video and write just the Shorts (only matches with Short ticked)</label>
+        <label class="chk" style="padding:0"><input type="checkbox" id="ruSum" checked> Also make one all-scores Short: every game in the round in a single vertical Short (first 12 games)</label>
         <button class="btn primary" type="button" id="ruGo">Open the round-up</button>
         <p class="hint" id="ruNote" style="margin:0">One script covers every ticked match, plus a Short for each game, all written from the same facts so the numbers match.</p>
       </div>
@@ -852,6 +853,7 @@ function buildShortsOnlyPrompt(){
 ${RULES}
 
 ${SHORTS_RULES}
+${(S.ru||{}).sum?ROUNDUP_SHORT_RULES(ms):""}
 
 Write exactly ${sw.length} Shorts, one for each of ${sw.join(", ")}, in that order. Each is about that match alone, uses only that match's facts, and stands on its own. Find the single most surprising thing in each match's facts and open on it.
 
@@ -862,7 +864,7 @@ FACTS AND STATS PROVIDED (the only numbers you may use; each match is tagged wit
 """${(S.facts||"none").slice(0,24000)}"""
 ${S.extra?`\nEXTRA INSTRUCTIONS: ${S.extra.slice(0,600)}\n`:""}
 Reply with only a JSON object, no other text, in exactly this shape:
-{"working_title":"string","shorts":[{"match":"M-number","title":"string","hook":"string","body":"string","close":"string"}],"tags":["12-15 YouTube tags, plain words, no # signs, starting with the competition and the clubs; never a club that isn't in the facts"],"hashtags":["exactly 3, each starting with #, no spaces: the competition first, then #Shorts, then the club with the biggest story. Never a club that isn't in the facts"],"self_check":[{"line":"text you were unsure about","issue":"which rule","rewrite":"safer version"}],"missing_facts":["facts the creator should gather"]}
+{"working_title":"string","shorts":[{"match":"M-number","title":"string","hook":"string","body":"string","close":"string"}]${(S.ru||{}).sum?","+ROUNDUP_SHORT_JSON:""},"tags":["12-15 YouTube tags, plain words, no # signs, starting with the competition and the clubs; never a club that isn't in the facts"],"hashtags":["exactly 3, each starting with #, no spaces: the competition first, then #Shorts, then the club with the biggest story. Never a club that isn't in the facts"],"self_check":[{"line":"text you were unsure about","issue":"which rule","rewrite":"safer version"}],"missing_facts":["facts the creator should gather"]}
 Each Short is 45-85 words in total, following the SHORTS RULES. self_check is an empty array when nothing is borderline.`;
 }
 function buildRoundupPrompt(){
@@ -889,6 +891,7 @@ ${secs.map((s,i)=>`${i+1}. ${s}`).join("\n")}
 Every match in the facts gets its own segment. Never mention a match, score, scorer or number that isn't in the facts.
 ${SECTION_RULES}
 ${SHORTS_RULES}
+${ru.sum?ROUNDUP_SHORT_RULES(ruMatches()):""}
 Visuals are original only: charts, tables and boards drawn from data. Never broadcast footage, photos or club crests.
 Layout ids allowed: title-card, results-grid, timeline, stat-panel, bars, table, numeral, end-screen.
 
@@ -899,8 +902,108 @@ FACTS AND STATS PROVIDED (the only numbers you may use; each match is tagged wit
 """${(S.facts||"none").slice(0,24000)}"""
 ${S.extra?`\nEXTRA INSTRUCTIONS: ${S.extra.slice(0,600)}\n`:""}
 Reply with only a JSON object, no other text, in exactly this shape:
-{"working_title":"string","titles":["5 strings"],"thumbnail":{"text":"2-4 words","concept":"one sentence","layout":"layout id"},"segments":[{"label":"string","match":"M-number, or empty string","start":"m:ss","end":"m:ss","voiceover":"the exact words to read aloud","layout":"layout id","on_screen":["1-4 short instructions for what appears"],"stats":["numbers this segment shows, from the facts or as [STAT: ...] placeholders"]}],"shorts":[{"match":"M-number","title":"string","hook":"string","body":"string","close":"string"}],"description":"YouTube description with a chapter for every segment and a Sources line","pinned_comment":"string","tags":["12-15 YouTube tags, most specific first, plain words, no # signs; start with the competition and the clubs in the round, and never use a club that isn't in the facts"],"hashtags":["exactly 3, each starting with #, no spaces: the competition first (e.g. #PremierLeague), then #RoundUp, then the club with the biggest story. Never a club that isn't in the facts"],"self_check":[{"line":"text you were unsure about","issue":"which rule","rewrite":"safer version"}],"missing_facts":["facts the creator should gather"]}
+{"working_title":"string","titles":["5 strings"],"thumbnail":{"text":"2-4 words","concept":"one sentence","layout":"layout id"},"segments":[{"label":"string","match":"M-number, or empty string","start":"m:ss","end":"m:ss","voiceover":"the exact words to read aloud","layout":"layout id","on_screen":["1-4 short instructions for what appears"],"stats":["numbers this segment shows, from the facts or as [STAT: ...] placeholders"]}],"shorts":[{"match":"M-number","title":"string","hook":"string","body":"string","close":"string"}]${ru.sum?","+ROUNDUP_SHORT_JSON:""},"description":"YouTube description with a chapter for every segment and a Sources line","pinned_comment":"string","tags":["12-15 YouTube tags, most specific first, plain words, no # signs; start with the competition and the clubs in the round, and never use a club that isn't in the facts"],"hashtags":["exactly 3, each starting with #, no spaces: the competition first (e.g. #PremierLeague), then #RoundUp, then the club with the biggest story. Never a club that isn't in the facts"],"self_check":[{"line":"text you were unsure about","issue":"which rule","rewrite":"safer version"}],"missing_facts":["facts the creator should gather"]}
 JSON rules: voiceover word counts add up to about ${W}; start/end times run consecutively from 0:00 to about ${mmss(L*60)}; titles suit a round-up (for example "${ru.comp} round-up: ..." or a question about the round's biggest story) and never pair a person with a negative word; shorts = ${sw.length?`exactly ${sw.length}, one for each of ${sw.join(", ")} only, in that order`:"an empty array (the creator chose no Shorts)"}, each about that match alone and using only its facts, following the SHORTS RULES, each standing on its own; self_check is an empty array when nothing is borderline.`;
+}
+
+/* ===== ROUND-UP SHORT: one vertical Short covering every game in a round =====
+   Drop-in additions for index.html (Touchline Script Desk). Nothing here changes
+   existing behaviour until the three small hooks listed in the design note are added.
+
+   Idea: the scores are read out by CODE from the saved data (so they can never be wrong),
+   and Claude only writes the three human parts: hook, one standout game, close. */
+
+/* How many games go on each board. 4-6 per board keeps text big enough for a phone,
+   and two boards gives the voiceover natural beats. Cap: 12 games. */
+function rsPages(n){ const pages = n>5 ? 2 : 1; return {pages, per: Math.ceil(n/pages)}; }
+
+/* The line Terry reads for each game. Built from the data, never by Claude. */
+function spokenScore(r){ return `${r.home} ${r.home_score}, ${r.away} ${r.away_score}.`; }
+
+/* Vertical results board, 1080x1920. Bottom 300px stays clear for YouTube's buttons. */
+function gfxVerticalGrid(ms, page, pages, label, hiId){
+  const n=ms.length, top=380, avail=1180, rh=Math.min(250, Math.floor(avail/Math.max(n,1)));
+  const fs=Math.min(76, Math.floor(rh*0.34)), sc=Math.min(92, Math.floor(rh*0.42));
+  let o="";
+  ms.forEach((r,k)=>{
+    const y=top+k*rh, hl=hiId&&r._id===hiId, l1=y+rh*0.42, l2=y+rh*0.80;
+    const hw=r.home_score>r.away_score, aw=r.away_score>r.home_score;
+    const dim=(w)=>w? G.chalk : (r.home_score===r.away_score? G.chalk : G.grey);
+    o+=`<rect x="48" y="${y+7}" width="984" height="${rh-14}" rx="10" fill="rgba(0,0,0,.20)"/>${hl?`<rect x="48" y="${y+7}" width="12" height="${rh-14}" rx="4" fill="${G.amber}"/>`:""}
+<text x="92" y="${l1}" ${GH} font-weight="${hw?700:500}" font-size="${fs}" fill="${dim(hw)}">${esc(r.home)}</text>
+<text x="92" y="${l2}" ${GH} font-weight="${aw?700:500}" font-size="${fs}" fill="${dim(aw)}">${esc(r.away)}</text>
+<text x="990" y="${l1}" text-anchor="end" ${GH} font-weight="700" font-size="${sc}" fill="${G.amber}">${r.home_score}</text>
+<text x="990" y="${l2}" text-anchor="end" ${GH} font-weight="700" font-size="${sc}" fill="${G.amber}">${r.away_score}</text>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="${G.board}"/>
+<text x="540" y="130" text-anchor="middle" ${GB} font-size="40" fill="${G.amber}">${esc(label)}</text>
+<text x="540" y="262" text-anchor="middle" ${GH} font-weight="700" font-size="124" fill="${G.chalk}">FULL TIME</text>
+<rect x="440" y="298" width="200" height="8" fill="${G.red}"/>${o}
+<text x="1000" y="1600" text-anchor="end" ${GM} font-size="30" fill="${G.dim}">${page} / ${pages}</text></svg>`;
+}
+
+/* Big-words card for the hook and the close. */
+function gfxVerticalWords(label, words, accent){
+  const lines=wrapLines(String(words||"").toUpperCase(),12).slice(0,5), fs=lines.length>3?100:124, y0=760-(lines.length-1)*fs*0.5;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="${G.board}"/>
+<text x="540" y="140" text-anchor="middle" ${GB} font-size="40" fill="${G.amber}">${esc(label)}</text>
+${lines.map((l,k)=>`<text x="540" y="${y0+k*fs}" text-anchor="middle" ${GH} font-weight="700" font-size="${fs}" fill="${G.chalk}">${esc(l)}</text>`).join("")}
+<rect x="440" y="${y0+(lines.length-1)*fs+44}" width="200" height="8" fill="${accent||G.red}"/></svg>`;
+}
+
+/* The extra block added to the round-up prompt (and to the Shorts-only prompt). */
+const ROUNDUP_SHORT_RULES = ms => { const n=ms.length; return `ALL-SCORES SHORT: also write ONE extra Short that covers the first ${Math.min(n,12)} games of the round (M1 to M${Math.min(n,12)}). The creator reads every score aloud separately, so do NOT write the scores. Write only: (1) "hook": ONE line under 12 words that opens on the single most surprising fact about the round as a whole (a pattern, a total, a run), never a greeting; (2) "standout": the one game that best shows that pattern: its M-number and a "body" of 25-35 words making ONE point with ONE number from that game's facts; (3) "close": one line that loops back to the hook or asks one simple question. Team-level only: never pair a named person with a negative word.
+ROUND TOTALS (worked out by code from the saved results; the only round-level numbers you may use. Never count, add or compare anything yourself, and say these numbers exactly as given): ${roundTotals(ms)}.`; };
+const ROUNDUP_SHORT_JSON = `"rshort":{"title":"string","hook":"string","standout":{"match":"M-number","body":"string"},"close":"string"}`;
+
+
+/* Round-level numbers worked out by code, so Claude never has to count. */
+function roundTotals(ms){
+  ms=ms.slice(0,12); const t={n:ms.length,goals:0,draws:0,nil:0,home:0,away:0,cs:0,most:null,big:null};
+  ms.forEach((r,i)=>{ const h=+r.home_score,a=+r.away_score,g=h+a,mg=Math.abs(h-a); t.goals+=g; if(h===a){t.draws++; if(g===0)t.nil++;} else if(h>a) t.home++; else t.away++; t.cs+=(h===0)+(a===0);
+    if(!t.most||g>t.most.g) t.most={g,i}; if(!t.big||mg>t.big.mg) t.big={mg,i}; });
+  const nm=o=>o?`${ms[o.i].home} ${ms[o.i].home_score}\u2013${ms[o.i].away_score} ${ms[o.i].away} (M${o.i+1})`:"";
+  return `${t.n} games; ${t.goals} goals; ${t.draws} draws (${t.nil} goalless); ${t.home} home wins; ${t.away} away wins; ${t.cs} clean sheets; most goals in one game: ${t.most?t.most.g:0}, ${nm(t.most)}; biggest margin: ${t.big?t.big.mg:0} ${t.big&&t.big.mg?"goal"+(t.big.mg>1?"s":""):""}, ${nm(t.big)}`;
+}
+/* Flag a standout line that does not mention the game its picture comes from. */
+function standoutMismatch(rs,so){ if(!so||!rs.standout.body) return false; const b=rs.standout.body.toLowerCase(); return !(so.home+" "+so.away).toLowerCase().split(/[^a-z\u00c0-\u024f]+/).filter(w=>w.length>=4&&!["united","city","town","hove","albion"].includes(w)).some(w=>b.includes(w)); }
+/* Build the .matchpack.json. Same format Match Studio already opens for single-match Shorts. */
+async function buildRoundupShortPack(){
+  const ru=S.ru, res=S.result, rs=res&&res.rshort, ms=ruMatches().slice(0,12);
+  if(!rs||!ms.length) throw new Error("Write the round-up script first.");
+  const label=`${ru.comp} · ${ruLabel()}`, {pages,per}=rsPages(ms.length), so=rs.standout&&rs.standout.match?byId(rs.standout.match):null;
+  const segs=[]; const add=async(lab,vo,svg)=>{ segs.push({label:lab,voiceover:vo,layout:"vertical",take:`${String(segs.length+1).padStart(2,"0")}-${lab.toLowerCase().replace(/[^a-z0-9]+/g,"-")}`,image:await svgToPNG(svg,1080,1920)}); };
+  await add("Hook", rs.hook, gfxVerticalWords(label, rs.hook));
+  for(let p=0;p<pages;p++){ const chunk=ms.slice(p*per,(p+1)*per);
+    await add(pages>1?`Scores ${p+1}`:"Scores", chunk.map(spokenScore).join(" "), gfxVerticalGrid(chunk,p+1,pages,label,so&&so._id)); }
+  if(so&&rs.standout.body) await add("Standout", rs.standout.body, gfxVertical(so, (rs.standout.body.split(/(?<=[.!?])\s+/)[0]||"").slice(0,70), vertMid(so,{label:"Standout",on_screen:[],stats:[]},0,1), 0, 1));
+  await add("Close", rs.close, gfxVerticalWords(label, (rs.close.split(/(?<=[.!?])\s+/)[0]||"").slice(0,70)));
+  const comp=clubTag(ru.comp);
+  return {version:3,format:"short",key:`${ru.comp}|${ru.from}|${ru.to}|roundup-short`,title:rs.title,home:ru.comp,away:"",score:label,segments:segs,titles:[rs.title],
+    description:`${rs.title}\n\nEvery ${ru.comp} score from ${ruLabel()}. Hard on tactics, fair on people.`,pinned:"",tags:res.tags||[],hashtags:[comp,"#Shorts"],project:packProject()};
+}
+
+/* The all-scores Short card on the Shorts tab. Hook, standout and close are editable; scores are read from the data. */
+function rshortCard(rs){
+  const ms=ruMatches().slice(0,12), so=rs.standout&&rs.standout.match?byId(rs.standout.match):null, txt=[rs.hook,rs.standout.body,rs.close].join(" "), hits=scanAll(txt);
+  const w=words(txt)+ms.reduce((a,m)=>a+words(spokenScore(m)),0), {pages}=rsPages(ms.length);
+  return `<div class="card" id="rsCard"><h3>All-scores Short: ${esc(rs.title)}</h3><p class="spec" style="margin:4px 0 10px">${ms.length} games on ${pages} board${pages>1?"s":""}, ${w} words, about ${mmss(w/wpm()*60)}. You read the scores exactly as written below: they come from the saved results, not from Claude.</p>
+    <p><span class="k">Hook</span><br><textarea class="vo" id="rsHook" rows="2">${esc(rs.hook)}</textarea></p>
+    <p><span class="k">Scores</span><br>${esc(ms.map(spokenScore).join(" "))}</p>
+    <p><span class="k">Standout${so?": "+esc(score(so)):""}</span><br><textarea class="vo" id="rsBody" rows="3">${esc(rs.standout.body)}</textarea></p>
+    <p><span class="k">Close</span><br><textarea class="vo" id="rsClose" rows="2">${esc(rs.close)}</textarea></p>
+    ${standoutMismatch(rs,so)?`<div class="flag"><b>Check the standout</b> \u00b7 the text does not name either team in the game its picture shows. Pick the right game or edit the line.</div>`:""}${hits.map(h=>`<div class="flag"><b>\u201c${esc(h.word)}\u201d</b> \u00b7 ${esc(h.why)}</div>`).join("")}
+    <p class="spec" style="margin:0">Record as <b>01-hook.wav</b>, then one take per scores board, then <b>standout</b> and <b>close</b>, in one folder. Match Studio lists the take names.</p>
+    <div class="actions" style="align-items:center"><button class="btn sm" type="button" id="rsCopy">Copy Short</button><button class="btn sm primary" type="button" id="rsSend" ${ms.length?"":"disabled"}>Send to Match Studio</button><span class="spec" id="rsMsg"></span></div></div>`;
+}
+function wireRshort(p,r){
+  const c=p.querySelector("#rsCard"); if(!c) return; const rs=r.rshort;
+  const sync=()=>{ rs.hook=c.querySelector("#rsHook").value; rs.standout.body=c.querySelector("#rsBody").value; rs.close=c.querySelector("#rsClose").value; save(); };
+  c.querySelectorAll("textarea").forEach(t=>t.addEventListener("change",sync));
+  c.querySelector("#rsCopy").onclick=()=>{ sync(); copy(`${rs.title}\n\n${rs.hook}\n\n${ruMatches().slice(0,12).map(spokenScore).join(" ")}\n\n${rs.standout.body}\n\n${rs.close}`); };
+  c.querySelector("#rsSend").onclick=async()=>{ sync(); const b=c.querySelector("#rsSend"), m=c.querySelector("#rsMsg"); b.disabled=true; m.textContent="Drawing the pictures…";
+    try{ const pk=await buildRoundupShortPack(); downloadFile(`${S.ru.to}-${S.ru.comp.toLowerCase().replace(/[^a-z0-9]+/g,"-")}-roundup-short.matchpack.json`, JSON.stringify(pk), "application/json"); m.textContent="Downloaded. Open it in Match Studio."; }
+    catch(e){ m.textContent=(e&&e.message)||"That didn't work."; } b.disabled=false; };
 }
 
 /* ---------- Claude (direct from this page, using your own key) ---------- */
@@ -956,6 +1059,7 @@ function mapRefs(o){
   const ms=ruMatches(), f=v=>{ const m=String(v||"").match(/(\d+)/); const x=m?ms[+m[1]-1]:null; return x?x._id:""; };
   (o.segments||[]).forEach(s=>{ if(s) s.match=f(s.match); });
   (o.shorts||[]).forEach(s=>{ if(s) s.match=f(s.match); });
+  if(o.rshort&&o.rshort.standout) o.rshort.standout.match=f(o.rshort.standout.match);
 }
 function applyReply(text){
   const raw=extractJSON(text); if(isRU()) mapRefs(raw);
@@ -965,7 +1069,7 @@ function applyReply(text){
     if(!isRU()){ const ct=[clubTag(pool[0].home),clubTag(pool[0].away)]; r.hashtags=ct.concat(r.hashtags.filter(h=>!bad(h)&&!ct.some(x=>x.toLowerCase()===h.toLowerCase()))).slice(0,3); }
     else r.hashtags=r.hashtags.filter(h=>!bad(h));
     r.tags=r.tags.filter(t=>!bad(t)); }
-  if(!r.segments.length&&!(isRU()&&(S.ru||{}).only&&r.shorts.length)) throw {code:"invalid_json"};
+  if(!r.segments.length&&!(isRU()&&(S.ru||{}).only&&(r.shorts.length||r.rshort))) throw {code:"invalid_json"};
   S.result=r; save(); tab=(isRU()&&S.ru&&S.ru.only)?"shorts":"board"; renderAll();
   if(isRU()){ const n=ruShortWanted().length, got=new Set(r.shorts.map(s=>s.match).filter(Boolean)).size;
     setStatus(`Done: ${(isRU()&&S.ru.only)?"":r.segments.length+" sections and "}${got} of ${n} Shorts.${got<n?" Press Write the script again to get the rest.":""} Edit any line below; changes save in this browser.`, got<n); }
@@ -1007,6 +1111,7 @@ function normalise(r){
     thumbnail:{text:String(r.thumbnail&&r.thumbnail.text||""),concept:String(r.thumbnail&&r.thumbnail.concept||""),layout:LAYOUTS[r.thumbnail&&r.thumbnail.layout]?r.thumbnail.layout:"tactics-board"},
     segments:arr(r.segments).filter(s=>s&&s.voiceover).map(s=>({match:String(s.match||""),label:String(s.label||"Section"),start:String(s.start||""),end:String(s.end||""),voiceover:String(s.voiceover),layout:LAYOUTS[s.layout]?s.layout:"tactics-board",on_screen:arr(s.on_screen).map(String),stats:arr(s.stats).map(String)})),
     shorts:arr(r.shorts).filter(Boolean).map(s=>({match:String(s.match||""),title:String(s.title||"Short"),hook:String(s.hook||""),body:String(s.body||""),close:String(s.close||"")})),
+    rshort:(r.rshort&&r.rshort.hook)?{title:String(r.rshort.title||"All the scores"),hook:String(r.rshort.hook),standout:{match:String(r.rshort.standout&&r.rshort.standout.match||""),body:String(r.rshort.standout&&r.rshort.standout.body||"")},close:String(r.rshort.close||"")}:null,
     description:String(r.description||""), pinned_comment:String(r.pinned_comment||""),
     tags:arr(r.tags).map(x=>String(x).replace(/^#/,"").trim()).filter(Boolean).slice(0,20),
     hashtags:arr(r.hashtags).map(x=>"#"+String(x).replace(/^#+/,"").replace(/\s+/g,"")).filter(x=>x.length>1).slice(0,5),
@@ -1113,18 +1218,20 @@ function markdown(){
 }
 function renderShorts(){
   const p=$("p-shorts"), r=S.result;
-  if(!r||!r.shorts.length){ p.innerHTML=`<p class="empty">Shorts cut from the script appear here.</p>`; return; }
+  if(!r||(!r.shorts.length&&!r.rshort)){ p.innerHTML=`<p class="empty">Shorts cut from the script appear here.</p>`; return; }
   const shortRes=s=>s.match?byId(s.match):(isRU()?null:curResult());
   const canSend=s=>{ const sr=shortRes(s); return !!sr && (!!s.match || !sr.stats_pending); };
   let top="";
   if(isRU()){ const ms=ruMatches(), have=new Set(r.shorts.map(s=>s.match)), miss=ruShortWanted().filter(m=>!have.has(m._id)), ok=r.shorts.filter(canSend).length;
     top=`<div class="card"><h3>Shorts for the games you chose</h3><p class="spec" style="margin:4px 0 10px">${r.shorts.length} Shorts, one per match, each written only from that match's facts. Each downloads as its own video pack for Match Studio. Your browser may ask once to allow several downloads.</p>${miss.length?`<p class="flag" style="margin:0 0 10px">No Short came back for ${esc(miss.map(score).join(", "))}. Press Write the script again to redo them.</p>`:""}<div class="actions" style="align-items:center"><button class="btn sm" type="button" id="spAll" ${ok?"":"disabled"}>Download all ${ok} Short packs</button><span class="spec" id="spAllMsg"></span></div></div>`; }
+  if(isRU()&&r.rshort) top=rshortCard(r.rshort)+top;
   p.innerHTML = top + `<div class="cards">${r.shorts.map((s,i)=>{ const txt=`${s.hook}\n\n${s.body}\n\n${s.close}`; const w=words(txt); const hits=scanAll(txt), sr=shortRes(s);
     return `<div class="card"><div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start"><div>${layoutSVG("vertical",s.hook.split(" ").slice(0,4).join(" "))}</div><div style="min-width:0">${isRU()&&sr?`<span class="match-tag">${esc(score(sr))}</span>`:""}<h3>${esc(s.title)}</h3><span class="time">${w} words · ≈ ${mmss(w/wpm()*60)}</span></div></div>
     <p><span class="k">Hook</span><br>${esc(s.hook)}</p><p><span class="k">Body</span><br>${esc(s.body)}</p><p><span class="k">Close</span><br>${esc(s.close)}</p>
     ${hits.map(h=>`<div class="flag"><b>“${esc(h.word)}”</b> · ${esc(h.why)}</div>`).join("")}
     <p class="spec" style="margin:0">Record as <b>01-hook.wav</b>, <b>02-main-point.wav</b>, <b>03-close.wav</b> in one folder.</p>
     <div class="actions"><button class="btn sm" type="button" data-cs="${i}">Copy Short</button>${canSend(s)?`<button class="btn sm" type="button" data-sp="${i}">Send to Match Studio</button>`:""}</div><span class="spec" data-spm="${i}"></span></div>`; }).join("")}</div>`;
+  wireRshort(p,r);
   p.querySelectorAll("[data-cs]").forEach(b=>b.onclick=()=>{ const s=r.shorts[+b.dataset.cs]; copy(`${s.title}\n\n${s.hook}\n\n${s.body}\n\n${s.close}`); });
   p.querySelectorAll("[data-sp]").forEach(b=>b.onclick=async()=>{ const k=+b.dataset.sp, m=p.querySelector(`[data-spm="${k}"]`); b.disabled=true; m.textContent="Drawing the pictures…";
     try{ const pk=await buildShortPack(k); downloadFile(shortFile(k), JSON.stringify(pk), "application/json"); m.textContent="Downloaded. Open it in Match Studio."; }
@@ -1316,7 +1423,7 @@ function ruFacts(){
   return parts.join("\n\n");
 }
 function hashIds(a){ let h=5381; for(const c of a.join(",")) h=((h<<5)+h+c.charCodeAt(0))|0; return (h>>>0).toString(36); }
-function ruKey(ru){ return `roundup|${ru.comp}|${ru.from}|${ru.to}|${hashIds((ru.ids||[]).concat(ru.shortIds&&ru.shortIds.length!==(ru.ids||[]).length?["|"].concat(ru.shortIds):[]).concat(ru.only?["#only"]:[]))}`; }
+function ruKey(ru){ return `roundup|${ru.comp}|${ru.from}|${ru.to}|${hashIds((ru.ids||[]).concat(ru.shortIds&&ru.shortIds.length!==(ru.ids||[]).length?["|"].concat(ru.shortIds):[]).concat(ru.only?["#only"]:[]).concat(ru.sum?["#sum"]:[]))}`; }
 function dow(d){ return new Date(d+"T12:00:00Z").getUTCDay(); }
 function addDays(d,n){ const x=new Date(d+"T12:00:00Z"); x.setUTCDate(x.getUTCDate()+n); return x.toISOString().slice(0,10); }
 function roundOf(d){ const w=dow(d); if(w>=2&&w<=4){ const s=addDays(d,2-w); return {kind:"midweek",from:s,to:addDays(s,2)}; } const s=addDays(d,-((w+2)%7)); return {kind:"weekend",from:s,to:addDays(s,3)}; }
@@ -1331,7 +1438,7 @@ function syncRUUI(ru){
   RU_UI.wk = ru.kind==="custom" ? "custom" : ru.from;
   const on=new Set(ru.ids||[]); RU_UI.off=new Set(ruPool().map(r=>r._id).filter(id=>!on.has(id)));
   RU_UI.noShort=new Set(Array.isArray(ru.shortIds)?(ru.ids||[]).filter(id=>!ru.shortIds.includes(id)):[]);
-  $("ruOnly").checked=!!ru.only;
+  $("ruOnly").checked=!!ru.only; $("ruSum").checked=!!ru.sum;
 }
 function ruCount(){
   const pool=ruPool(), on=pool.filter(r=>!RU_UI.off.has(r._id)).length;
@@ -1395,8 +1502,8 @@ function initRU(){
   $("ruAll").addEventListener("click",()=>{ RU_UI.off.clear(); renderRU(); });
   $("ruNone").addEventListener("click",()=>{ ruPool().forEach(r=>RU_UI.off.add(r._id)); renderRU(); });
   $("ruGo").addEventListener("click",()=>{
-    const only=$("ruOnly").checked, ids=ruPool().filter(r=>!RU_UI.off.has(r._id)&&(!only||!RU_UI.noShort.has(r._id))).map(r=>r._id); if(!ids.length) return;
-    openRoundup({comp:RU_UI.comp, kind:RU_UI.kind, from:RU_UI.from, to:RU_UI.to, ids, shortIds:ids.filter(id=>!RU_UI.noShort.has(id)), only});
+    const only=$("ruOnly").checked, sum=$("ruSum").checked, ids=ruPool().filter(r=>!RU_UI.off.has(r._id)&&(!only||!RU_UI.noShort.has(r._id))).map(r=>r._id); if(!ids.length) return;
+    openRoundup({comp:RU_UI.comp, kind:RU_UI.kind, from:RU_UI.from, to:RU_UI.to, ids, shortIds:ids.filter(id=>!RU_UI.noShort.has(id)), only, sum});
   });
   if(isRU()) syncRUUI(S.ru);
   renderMode();
